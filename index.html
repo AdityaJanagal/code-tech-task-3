@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Real-Time Collaborative Editor</title>
+    <style>
+        body { font-family: Arial, sans-serif; display: flex; flex-direction: column; align-items: center; }
+        #editor { width: 600px; height: 400px; font-size: 16px; padding: 10px; border: 1px solid #007bff; resize: none; }
+        h1 { color: #007bff; }
+    </style>
+</head>
+<body>
+    <h1>Collaborative Document Editor</h1>
+    <textarea id="editor" placeholder="Connect to start editing..."></textarea>
+    
+    <script>
+        const editor = document.getElementById('editor');
+        const socket = new WebSocket('ws://localhost:8080');
+        
+        let isReceivingUpdate = false; // Flag to prevent triggering 'input' event when receiving remote data
+
+        // 1. Connection Event
+        socket.onopen = function(e) {
+            console.log('Connection established.');
+            editor.placeholder = "Ready to edit!";
+        };
+
+        // 2. Receive Message Event
+        socket.onmessage = function(event) {
+            try {
+                const data = JSON.parse(event.data);
+
+                if (data.type === 'document_update') {
+                    // Temporarily disable the input event handler
+                    isReceivingUpdate = true; 
+                    
+                    const currentCursorPos = editor.selectionStart;
+                    editor.value = data.content;
+                    
+                    // Restore cursor position if possible (basic version, complex handling required for full OT)
+                    editor.selectionStart = editor.selectionEnd = currentCursorPos; 
+
+                    isReceivingUpdate = false;
+                }
+            } catch(e) {
+                console.error("Failed to parse message:", e);
+            }
+        };
+
+        // 3. Send Message Handler (triggered on every keystroke/change)
+        editor.addEventListener('input', function() {
+            if (socket.readyState === WebSocket.OPEN && !isReceivingUpdate) {
+                const message = {
+                    type: 'edit_change',
+                    content: editor.value
+                };
+                // Send the full current content to the server
+                socket.send(JSON.stringify(message)); 
+            }
+        });
+
+        // Basic Error/Close Handlers
+        socket.onerror = (e) => { console.error('WebSocket Error:', e); };
+        socket.onclose = () => { console.log('Connection closed.'); editor.placeholder = "Connection Lost."; };
+    </script>
+</body>
+</html>
